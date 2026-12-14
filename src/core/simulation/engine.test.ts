@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { FOG_COLS, FOG_ROWS, WORLD_HEIGHT, WORLD_WIDTH } from '../data/worldData';
 import { buyGood, getBuyPrice, getSellPrice, sellGood } from './economy';
 import {
   calculateFleetSpeed,
   createInitialGameState,
   getExploredPercentage,
+  revealFogAround,
   setWaypoint,
   stepSimulation,
   undock,
 } from './engine';
+import { distance, isPointOnLand, wrapX, wrappedDeltaX } from './geometry';
 
 describe('Sails of the Unknown Core Simulation', () => {
   it('initializes at Solaria with flagship and starting fog revealed', () => {
@@ -57,5 +60,44 @@ describe('Sails of the Unknown Core Simulation', () => {
     expect(state.day).toBeGreaterThan(1);
     expect(state.fleet.ships[0].water).toBeLessThan(startWater);
     expect(getExploredPercentage(state)).toBeGreaterThan(startExplored);
+  });
+
+  it('wraps horizontally across the East-West seam while keeping North-South boundaries', () => {
+    expect(wrapX(-10)).toBe(WORLD_WIDTH - 10);
+    expect(wrapX(WORLD_WIDTH + 25)).toBe(25);
+    expect(wrappedDeltaX(WORLD_WIDTH - 20, 20)).toBe(40);
+    expect(wrappedDeltaX(20, WORLD_WIDTH - 20)).toBe(-40);
+    expect(distance({ x: 10, y: 500 }, { x: WORLD_WIDTH - 10, y: 500 })).toBe(20);
+
+    // East-West seam in open water is navigable; North/South edges remain blocked
+    expect(isPointOnLand({ x: 5, y: 1200 })).toBe(false);
+    expect(isPointOnLand({ x: WORLD_WIDTH - 5, y: 500 })).toBe(false);
+    expect(isPointOnLand({ x: 1000, y: 5 })).toBe(true);
+    expect(isPointOnLand({ x: 1000, y: WORLD_HEIGHT - 5 })).toBe(true);
+
+    // Fog reveals across the East-West seam
+    const emptyFog = new Array<number>(FOG_COLS * FOG_ROWS).fill(0);
+    const revealedFog = revealFogAround(emptyFog, { x: 10, y: 1200 }, 80);
+    const row = Math.floor((1200 / WORLD_HEIGHT) * FOG_ROWS);
+    expect(revealedFog[row * FOG_COLS + 0]).toBe(1);
+    expect(revealedFog[row * FOG_COLS + (FOG_COLS - 1)]).toBe(1);
+
+    // Sailing west across x = 0 wraps seamlessly to the eastern ocean
+    let state = undock(createInitialGameState());
+    state = {
+      ...state,
+      fleet: {
+        ...state.fleet,
+        pos: { x: 15, y: 1200 },
+        heading: Math.PI,
+        trail: [{ x: 15, y: 1200 }],
+      },
+    };
+    state = setWaypoint(state, { x: WORLD_WIDTH - 40, y: 1200 });
+    for (let i = 0; i < 12; i++) {
+      state = stepSimulation(state, 0.25);
+    }
+    expect(state.fleet.pos.x).toBeGreaterThan(WORLD_WIDTH - 200);
+    expect(state.fleet.pos.x).toBeLessThan(WORLD_WIDTH);
   });
 });

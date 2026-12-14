@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { WORLD_HEIGHT, WORLD_WIDTH } from './core/data/worldData';
+import { WORLD_HEIGHT } from './core/data/worldData';
 import { buyGood, sellGood } from './core/simulation/economy';
+import { wrapX, wrappedDeltaX } from './core/simulation/geometry';
 import {
   buySupply,
   createInitialGameState,
@@ -132,11 +133,14 @@ export default function App() {
         }
       }
 
-      // Smoothly follow fleet when enabled
+      // Smoothly follow fleet when enabled (shortest horizontal wrap)
       if (followFleetRef.current) {
         const cam = cameraRef.current;
-        cam.x += (stateRef.current.fleet.pos.x - cam.x) * Math.min(1, dt * 4.5);
-        cam.y += (stateRef.current.fleet.pos.y - cam.y) * Math.min(1, dt * 4.5);
+        const lerp = Math.min(1, dt * 4.5);
+        cam.x = wrapX(
+          cam.x + wrappedDeltaX(cam.x, stateRef.current.fleet.pos.x) * lerp
+        );
+        cam.y += (stateRef.current.fleet.pos.y - cam.y) * lerp;
       }
 
       rendererRef.current!.render(
@@ -197,10 +201,7 @@ export default function App() {
       const dy = (e.clientY - dragRef.current.lastY) / cameraRef.current.zoom;
       dragRef.current.lastX = e.clientX;
       dragRef.current.lastY = e.clientY;
-      cameraRef.current.x = Math.max(
-        0,
-        Math.min(WORLD_WIDTH, cameraRef.current.x - dx)
-      );
+      cameraRef.current.x = wrapX(cameraRef.current.x - dx);
       cameraRef.current.y = Math.max(
         0,
         Math.min(WORLD_HEIGHT, cameraRef.current.y - dy)
@@ -235,7 +236,7 @@ export default function App() {
 
   const handleCenterFleet = () => {
     followFleetRef.current = true;
-    cameraRef.current.x = stateRef.current.fleet.pos.x;
+    cameraRef.current.x = wrapX(stateRef.current.fleet.pos.x);
     cameraRef.current.y = stateRef.current.fleet.pos.y;
   };
 
@@ -332,7 +333,7 @@ export default function App() {
 
   const handleLoadState = (loaded: GameState) => {
     stateRef.current = loaded;
-    cameraRef.current.x = loaded.fleet.pos.x;
+    cameraRef.current.x = wrapX(loaded.fleet.pos.x);
     cameraRef.current.y = loaded.fleet.pos.y;
     setGameState(loaded);
   };

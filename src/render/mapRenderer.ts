@@ -6,7 +6,11 @@ import {
   WORLD_WIDTH,
 } from '../core/data/worldData';
 import { sampleWind } from '../core/simulation/engine';
-import { distance } from '../core/simulation/geometry';
+import {
+  distance,
+  wrapX,
+  wrappedDeltaX,
+} from '../core/simulation/geometry';
 import type { GameState, Port, Vec2 } from '../core/types';
 
 export interface CameraState {
@@ -29,7 +33,7 @@ export class VintageChartRenderer {
 
   constructor() {
     this.fogCanvas = document.createElement('canvas');
-    this.fogCanvas.width = 120;
+    this.fogCanvas.width = 122;
     this.fogCanvas.height = 80;
     const ctx = this.fogCanvas.getContext('2d');
     if (!ctx) throw new Error('Unable to create offscreen fog canvas');
@@ -57,7 +61,7 @@ export class VintageChartRenderer {
     camera: CameraState
   ): Vec2 {
     return {
-      x: (screenX - canvasWidth / 2) / camera.zoom + camera.x,
+      x: wrapX((screenX - canvasWidth / 2) / camera.zoom + camera.x),
       y: (screenY - canvasHeight / 2) / camera.zoom + camera.y,
     };
   }
@@ -95,9 +99,13 @@ export class VintageChartRenderer {
     dtSeconds: number,
     hoveredPortId: string | null
   ): void {
-    // 1. Aged parchment sea background
+    // Update frame-wide wind particles and fog texture once before tiling
+    this.updateWindParticles(state, dtSeconds);
+    this.updateFogTexture(state);
+
+    // 1. Aged parchment sea background (outside North/South polar edges)
     ctx.save();
-    ctx.fillStyle = '#e6d5b2';
+    ctx.fillStyle = '#d6c198';
     ctx.fillRect(0, 0, width, height);
 
     // Camera transform
@@ -105,52 +113,81 @@ export class VintageChartRenderer {
     ctx.scale(camera.zoom, camera.zoom);
     ctx.translate(-camera.x, -camera.y);
 
-    // Ocean chart base fill
-    const oceanGrad = ctx.createRadialGradient(
-      WORLD_WIDTH * 0.45,
-      WORLD_HEIGHT * 0.45,
-      100,
-      WORLD_WIDTH * 0.5,
-      WORLD_HEIGHT * 0.5,
-      WORLD_WIDTH * 0.78
-    );
-    oceanGrad.addColorStop(0, '#efe1c1');
-    oceanGrad.addColorStop(0.65, '#e2cea3');
+    // Determine visible horizontal world tiles (seamless East-West cylinder)
+    const viewHalfW = width / (2 * camera.zoom) + 280;
+    const minTile = Math.floor((camera.x - viewHalfW) / WORLD_WIDTH);
+    const maxTile = Math.floor((camera.x + viewHalfW) / WORLD_WIDTH);
+    const spanStartX = minTile * WORLD_WIDTH;
+    const spanWidth = (maxTile - minTile + 1) * WORLD_WIDTH;
+
+    // Clip interior chart layers to North/South world bounds
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(spanStartX, 0, spanWidth, WORLD_HEIGHT);
+    ctx.clip();
+
+    // Seamless horizontal ocean chart base fill (vertical latitude gradient)
+    const oceanGrad = ctx.createLinearGradient(0, 0, 0, WORLD_HEIGHT);
+    oceanGrad.addColorStop(0, '#d5be91');
+    oceanGrad.addColorStop(0.18, '#e6d3ac');
+    oceanGrad.addColorStop(0.5, '#efe1c1');
+    oceanGrad.addColorStop(0.82, '#e4cf9f');
     oceanGrad.addColorStop(1, '#cfb584');
     ctx.fillStyle = oceanGrad;
-    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    ctx.fillRect(spanStartX, 0, spanWidth, WORLD_HEIGHT);
 
-    // 2. Nautical grid & rhumb lines
-    this.drawChartGridAndRhumbLines(ctx);
+    // Render each visible horizontal wrap copy
+    for (let tile = minTile; tile <= maxTile; tile++) {
+      ctx.save();
+      ctx.translate(tile * WORLD_WIDTH, 0);
 
-    // 3. Subtle sea zone labels (on revealed parchment)
-    this.drawRegionWatermarks(ctx);
+      // 2. Nautical grid & rhumb lines
+      this.drawChartGridAndRhumbLines(ctx);
 
-    // 4. Wind particles
-    this.updateAndDrawWindParticles(ctx, state, dtSeconds);
+      // 3. Subtle sea zone labels (on revealed parchment)
+      this.drawRegionWatermarks(ctx);
 
-    // 5. Landmasses with bathymetry halo + sepia ink coastlines
-    this.drawLandmasses(ctx);
+      // 4. Wind particles
+      this.drawWindParticles(ctx, state);
 
-    // 6. Discovered landmarks
-    this.drawLandmarks(ctx, state);
+      // 5. Landmasses with bathymetry halo + sepia ink coastlines
+      this.drawLandmasses(ctx);
 
-    // 7. Discovered ports
-    this.drawPorts(ctx, state, hoveredPortId);
+      // 6. Discovered landmarks
+      this.drawLandmarks(ctx, state);
 
-    // 8. Fleet wake trail, waypoint dashed ink line, and flagship icon
-    this.drawFleet(ctx, state);
+      // 7. Discovered ports
+      this.drawPorts(ctx, state, hoveredPortId);
 
-    // 9. Vintage parchment Fog of War overlay
-    this.drawFogOfWar(ctx, state);
+      // 8. Fleet wake trail, waypoint dashed ink line, and flagship icon
+      this.drawFleet(ctx, state);
 
-    // 10. Decorative outer chart border
+      // 9. Vintage parchment Fog of War overlay
+      this.drawFogOfWar(ctx, state);
+
+      ctx.restore();
+    }
+
+    ctx.restore(); // end vertical clip
+
+    // 10. Decorative North & South chart borders (East-West remains seamless)
     ctx.strokeStyle = '#5c4024';
     ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, WORLD_WIDTH - 6, WORLD_HEIGHT - 6);
+    ctx.beginPath();
+    ctx.moveTo(spanStartX, 3);
+    ctx.lineTo(spanStartX + spanWidth, 3);
+    ctx.moveTo(spanStartX, WORLD_HEIGHT - 3);
+    ctx.lineTo(spanStartX + spanWidth, WORLD_HEIGHT - 3);
+    ctx.stroke();
+
     ctx.strokeStyle = '#8b6840';
     ctx.lineWidth = 2;
-    ctx.strokeRect(12, 12, WORLD_WIDTH - 24, WORLD_HEIGHT - 24);
+    ctx.beginPath();
+    ctx.moveTo(spanStartX, 12);
+    ctx.lineTo(spanStartX + spanWidth, 12);
+    ctx.moveTo(spanStartX, WORLD_HEIGHT - 12);
+    ctx.lineTo(spanStartX + spanWidth, WORLD_HEIGHT - 12);
+    ctx.stroke();
 
     ctx.restore();
 
@@ -174,7 +211,7 @@ export class VintageChartRenderer {
     ctx.strokeStyle = 'rgba(115, 86, 52, 0.14)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = 0; x <= WORLD_WIDTH; x += 160) {
+    for (let x = 0; x < WORLD_WIDTH; x += 160) {
       ctx.moveTo(x, 0);
       ctx.lineTo(x, WORLD_HEIGHT);
     }
@@ -259,35 +296,33 @@ export class VintageChartRenderer {
     ctx.restore();
   }
 
-  private updateAndDrawWindParticles(
-    ctx: CanvasRenderingContext2D,
-    state: GameState,
-    dtSeconds: number
-  ): void {
+  private updateWindParticles(state: GameState, dtSeconds: number): void {
     const activeDt = state.speedMultiplier === 0 ? dtSeconds * 0.25 : dtSeconds;
+
+    for (const p of this.particles) {
+      const wind = sampleWind(p, state.day);
+      const speed = 38 * wind.strength;
+      p.x = wrapX(p.x + Math.cos(wind.angle) * speed * activeDt);
+      p.y += Math.sin(wind.angle) * speed * activeDt;
+      p.life += activeDt;
+
+      if (p.life >= p.maxLife || p.y < 0 || p.y > WORLD_HEIGHT) {
+        Object.assign(p, this.spawnParticle());
+        p.life = 0;
+      }
+    }
+  }
+
+  private drawWindParticles(
+    ctx: CanvasRenderingContext2D,
+    state: GameState
+  ): void {
     ctx.save();
     ctx.lineWidth = 1.6;
     ctx.lineCap = 'round';
 
     for (const p of this.particles) {
       const wind = sampleWind(p, state.day);
-      const speed = 38 * wind.strength;
-      p.x += Math.cos(wind.angle) * speed * activeDt;
-      p.y += Math.sin(wind.angle) * speed * activeDt;
-      p.life += activeDt;
-
-      if (
-        p.life >= p.maxLife ||
-        p.x < 0 ||
-        p.x > WORLD_WIDTH ||
-        p.y < 0 ||
-        p.y > WORLD_HEIGHT
-      ) {
-        Object.assign(p, this.spawnParticle());
-        p.life = 0;
-        continue;
-      }
-
       const alpha =
         Math.sin((p.life / p.maxLife) * Math.PI) * 0.34 * wind.strength;
       ctx.strokeStyle = `rgba(88, 114, 118, ${alpha.toFixed(3)})`;
@@ -454,37 +489,49 @@ export class VintageChartRenderer {
   private drawFleet(ctx: CanvasRenderingContext2D, state: GameState): void {
     const { fleet } = state;
 
-    // Wake trail
-    if (fleet.trail.length > 1) {
+    // Wake trail (unwrapped backwards from fleet.pos so crossing the seam stays continuous)
+    if (fleet.trail.length > 0) {
+      const rawPoints = [...fleet.trail, fleet.pos];
+      const unwrapped: Vec2[] = new Array(rawPoints.length);
+      unwrapped[rawPoints.length - 1] = { ...fleet.pos };
+      for (let i = rawPoints.length - 2; i >= 0; i--) {
+        unwrapped[i] = {
+          x:
+            unwrapped[i + 1].x +
+            wrappedDeltaX(rawPoints[i + 1].x, rawPoints[i].x),
+          y: rawPoints[i].y,
+        };
+      }
+
       ctx.save();
       ctx.strokeStyle = 'rgba(74, 52, 30, 0.35)';
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 6]);
       ctx.beginPath();
-      ctx.moveTo(fleet.trail[0].x, fleet.trail[0].y);
-      for (let i = 1; i < fleet.trail.length; i++) {
-        ctx.lineTo(fleet.trail[i].x, fleet.trail[i].y);
+      ctx.moveTo(unwrapped[0].x, unwrapped[0].y);
+      for (let i = 1; i < unwrapped.length; i++) {
+        ctx.lineTo(unwrapped[i].x, unwrapped[i].y);
       }
-      ctx.lineTo(fleet.pos.x, fleet.pos.y);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Waypoint route line
+    // Waypoint route line (shortest East-West wrapped path)
     if (fleet.waypoint && !fleet.dockedPortId) {
+      const wx = fleet.pos.x + wrappedDeltaX(fleet.pos.x, fleet.waypoint.x);
+      const wy = fleet.waypoint.y;
+
       ctx.save();
       ctx.strokeStyle = 'rgba(155, 53, 30, 0.65)';
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
       ctx.moveTo(fleet.pos.x, fleet.pos.y);
-      ctx.lineTo(fleet.waypoint.x, fleet.waypoint.y);
+      ctx.lineTo(wx, wy);
       ctx.stroke();
       ctx.setLineDash([]);
 
       // Target X mark
-      const wx = fleet.waypoint.x;
-      const wy = fleet.waypoint.y;
       ctx.strokeStyle = '#9b351e';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
@@ -545,19 +592,21 @@ export class VintageChartRenderer {
     ctx.restore();
   }
 
-  private drawFogOfWar(ctx: CanvasRenderingContext2D, state: GameState): void {
+  private updateFogTexture(state: GameState): void {
     const cols = state.fogCols;
     const rows = state.fogRows;
-    if (this.fogCanvas.width !== cols || this.fogCanvas.height !== rows) {
-      this.fogCanvas.width = cols;
+    const paddedW = cols + 2;
+    if (this.fogCanvas.width !== paddedW || this.fogCanvas.height !== rows) {
+      this.fogCanvas.width = paddedW;
       this.fogCanvas.height = rows;
     }
 
-    const img = this.fogCtx.createImageData(cols, rows);
+    const img = this.fogCtx.createImageData(paddedW, rows);
     const data = img.data;
-    for (let i = 0; i < state.fogGrid.length; i++) {
-      const idx = i * 4;
-      if (state.fogGrid[i] === 1) {
+
+    const writePixel = (dstCol: number, row: number, revealed: number) => {
+      const idx = (row * paddedW + dstCol) * 4;
+      if (revealed === 1) {
         data[idx + 3] = 0;
       } else {
         // Uncharted aged parchment tone (#bfa476)
@@ -566,13 +615,35 @@ export class VintageChartRenderer {
         data[idx + 2] = 118;
         data[idx + 3] = 242;
       }
+    };
+
+    for (let r = 0; r < rows; r++) {
+      const rowOffset = r * cols;
+      // Left and right wrapped border pixels for seamless horizontal smoothing
+      writePixel(0, r, state.fogGrid[rowOffset + cols - 1]);
+      for (let c = 0; c < cols; c++) {
+        writePixel(c + 1, r, state.fogGrid[rowOffset + c]);
+      }
+      writePixel(cols + 1, r, state.fogGrid[rowOffset]);
     }
     this.fogCtx.putImageData(img, 0, 0);
+  }
 
+  private drawFogOfWar(ctx: CanvasRenderingContext2D, state: GameState): void {
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(this.fogCanvas, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    ctx.drawImage(
+      this.fogCanvas,
+      1,
+      0,
+      state.fogCols,
+      state.fogRows,
+      0,
+      0,
+      WORLD_WIDTH,
+      WORLD_HEIGHT
+    );
     ctx.restore();
   }
 }

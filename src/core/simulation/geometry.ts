@@ -1,9 +1,27 @@
 import { LANDMASSES, WORLD_HEIGHT, WORLD_WIDTH } from '../data/worldData';
 import type { Vec2 } from '../types';
 
+export function wrapX(x: number, width = WORLD_WIDTH): number {
+  return ((x % width) + width) % width;
+}
+
+/**
+ * Shortest signed horizontal delta from fromX to toX on a horizontally wrapping map.
+ */
+export function wrappedDeltaX(
+  fromX: number,
+  toX: number,
+  width = WORLD_WIDTH
+): number {
+  let dx = wrapX(toX, width) - wrapX(fromX, width);
+  if (dx > width / 2) dx -= width;
+  if (dx < -width / 2) dx += width;
+  return dx;
+}
+
 export function distance(a: Vec2, b: Vec2): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
+  const dx = wrappedDeltaX(a.x, b.x);
+  const dy = b.y - a.y;
   return Math.hypot(dx, dy);
 }
 
@@ -31,16 +49,12 @@ export function isPointInPolygon(point: Vec2, polygon: Vec2[]): boolean {
 }
 
 export function isPointOnLand(point: Vec2): boolean {
-  if (
-    point.x < 12 ||
-    point.x > WORLD_WIDTH - 12 ||
-    point.y < 12 ||
-    point.y > WORLD_HEIGHT - 12
-  ) {
+  if (point.y < 12 || point.y > WORLD_HEIGHT - 12) {
     return true;
   }
+  const wrappedPoint: Vec2 = { x: wrapX(point.x), y: point.y };
   for (const landmass of LANDMASSES) {
-    if (isPointInPolygon(point, landmass.points)) {
+    if (isPointInPolygon(wrappedPoint, landmass.points)) {
       return true;
     }
   }
@@ -51,18 +65,19 @@ export function isPointOnLand(point: Vec2): boolean {
  * Finds a nearby open-water spawn/undock point around a port position.
  */
 export function findNearestWaterPoint(origin: Vec2, radius = 32): Vec2 {
-  if (!isPointOnLand(origin)) return { ...origin };
+  const canonicalOrigin: Vec2 = { x: wrapX(origin.x), y: origin.y };
+  if (!isPointOnLand(canonicalOrigin)) return canonicalOrigin;
   for (let r = 12; r <= radius + 48; r += 10) {
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2;
       const candidate = {
-        x: origin.x + Math.cos(a) * r,
-        y: origin.y + Math.sin(a) * r,
+        x: wrapX(canonicalOrigin.x + Math.cos(a) * r),
+        y: canonicalOrigin.y + Math.sin(a) * r,
       };
       if (!isPointOnLand(candidate)) {
         return candidate;
       }
     }
   }
-  return { x: origin.x + 40, y: origin.y + 40 };
+  return { x: wrapX(canonicalOrigin.x + 40), y: canonicalOrigin.y + 40 };
 }

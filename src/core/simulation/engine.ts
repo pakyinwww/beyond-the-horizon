@@ -23,6 +23,8 @@ import {
   findNearestWaterPoint,
   isPointOnLand,
   normalizeAngle,
+  wrapX,
+  wrappedDeltaX,
 } from './geometry';
 
 export const DAYS_PER_REAL_SECOND = 0.42;
@@ -43,8 +45,9 @@ export function revealFogAround(
 ): number[] {
   const cellW = WORLD_WIDTH / FOG_COLS;
   const cellH = WORLD_HEIGHT / FOG_ROWS;
-  const minCol = Math.max(0, Math.floor((pos.x - radiusWorld) / cellW));
-  const maxCol = Math.min(FOG_COLS - 1, Math.ceil((pos.x + radiusWorld) / cellW));
+  const px = wrapX(pos.x);
+  const minRawCol = Math.floor((px - radiusWorld) / cellW);
+  const maxRawCol = Math.ceil((px + radiusWorld) / cellW);
   const minRow = Math.max(0, Math.floor((pos.y - radiusWorld) / cellH));
   const maxRow = Math.min(FOG_ROWS - 1, Math.ceil((pos.y + radiusWorld) / cellH));
 
@@ -53,12 +56,13 @@ export function revealFogAround(
 
   for (let r = minRow; r <= maxRow; r++) {
     const cy = (r + 0.5) * cellH;
-    for (let c = minCol; c <= maxCol; c++) {
+    const dy = cy - pos.y;
+    for (let rawCol = minRawCol; rawCol <= maxRawCol; rawCol++) {
+      const c = ((rawCol % FOG_COLS) + FOG_COLS) % FOG_COLS;
       const idx = r * FOG_COLS + c;
       if (fogGrid[idx] === 1) continue;
       const cx = (c + 0.5) * cellW;
-      const dx = cx - pos.x;
-      const dy = cy - pos.y;
+      const dx = wrappedDeltaX(px, cx);
       if (dx * dx + dy * dy <= rSq) {
         if (!changed) {
           fogGrid = fogGrid.slice();
@@ -85,9 +89,10 @@ export function getExploredPercentage(state: GameState): number {
  */
 export function sampleWind(pos: Vec2, day: number): WindFieldSample {
   const seasonalDrift = Math.sin(day * 0.08) * 0.28;
+  const x = wrapX(pos.x);
 
   // Inner Sea (West)
-  if (pos.x < 900) {
+  if (x < 900) {
     return {
       angle: normalizeAngle(0.35 + seasonalDrift * 1.4),
       strength: 0.72 + Math.sin(day * 0.13) * 0.16,
@@ -276,7 +281,7 @@ export function setWaypoint(state: GameState, target: Vec2): GameState {
     fleet: {
       ...state.fleet,
       waypoint: {
-        x: Math.max(16, Math.min(state.worldWidth - 16, target.x)),
+        x: wrapX(target.x, state.worldWidth),
         y: Math.max(16, Math.min(state.worldHeight - 16, target.y)),
       },
     },
@@ -595,7 +600,7 @@ export function stepSimulation(
     }
     isMoving = steerInput.forward;
   } else if (waypoint) {
-    const dx = waypoint.x - state.fleet.pos.x;
+    const dx = wrappedDeltaX(state.fleet.pos.x, waypoint.x, state.worldWidth);
     const dy = waypoint.y - state.fleet.pos.y;
     const dist = Math.hypot(dx, dy);
     if (dist <= 10) {
@@ -620,7 +625,7 @@ export function stepSimulation(
   if (isMoving) {
     speed = calculateFleetSpeed(state, heading, wind);
     const stepDist = speed * dtDays;
-    const nextX = pos.x + Math.cos(heading) * stepDist;
+    const nextX = wrapX(pos.x + Math.cos(heading) * stepDist, state.worldWidth);
     const nextY = pos.y + Math.sin(heading) * stepDist;
 
     if (!isPointOnLand({ x: nextX, y: nextY })) {
