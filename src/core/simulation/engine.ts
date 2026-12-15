@@ -288,6 +288,17 @@ export function setWaypoint(state: GameState, target: Vec2): GameState {
   };
 }
 
+export function clearWaypoint(state: GameState): GameState {
+  if (!state.fleet.waypoint) return state;
+  return {
+    ...state,
+    fleet: {
+      ...state.fleet,
+      waypoint: null,
+    },
+  };
+}
+
 export function undock(state: GameState): GameState {
   if (!state.fleet.dockedPortId) return state;
   const port = state.ports.find((p) => p.id === state.fleet.dockedPortId);

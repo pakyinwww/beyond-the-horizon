@@ -53,6 +53,16 @@ export function listSaveSlots(): Record<string, SaveSlotMeta | null> {
   return result;
 }
 
+export function deleteSaveSlot(slotId: string): void {
+  localStorage.removeItem(`${STORAGE_PREFIX}${slotId}`);
+}
+
+export function clearAllSaves(): void {
+  for (const slotId of SAVE_SLOTS) {
+    localStorage.removeItem(`${STORAGE_PREFIX}${slotId}`);
+  }
+}
+
 export function exportSaveJson(state: GameState): string {
   return JSON.stringify(state, null, 2);
 }

@@ -9,6 +9,7 @@ import {
   Map as MapIcon,
   Pause,
   Play,
+  Settings,
   Shield,
   Users,
   Utensils,
@@ -26,6 +27,7 @@ interface SailingHudProps {
   onSetSpeed: (speed: SpeedMultiplier) => void;
   onCenterFleet: () => void;
   onOpenLedger: () => void;
+  onOpenSettings: () => void;
   onDockPort: (portId: string) => void;
 }
 
@@ -41,6 +43,7 @@ export function SailingHud({
   onSetSpeed,
   onCenterFleet,
   onOpenLedger,
+  onOpenSettings,
   onDockPort,
 }: SailingHudProps) {
   const exploredPct = getExploredPercentage(state);
@@ -154,6 +157,15 @@ export function SailingHud({
           >
             <BookOpen className="h-4 w-4" />
             艦隊與圖鑑
+          </button>
+
+          <button
+            onClick={onOpenSettings}
+            className="parchment-panel pointer-events-auto flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-bold text-[#3b2816] hover:bg-[#ead8b3] cursor-pointer"
+            title="系統設定 (Esc)"
+          >
+            <Settings className="h-4 w-4" />
+            設定
           </button>
         </div>
       </div>

@@ -4,6 +4,7 @@ import { buyGood, sellGood } from './core/simulation/economy';
 import { wrapX, wrappedDeltaX } from './core/simulation/geometry';
 import {
   buySupply,
+  clearWaypoint,
   createInitialGameState,
   dockAtPort,
   hireCrew,
@@ -18,6 +19,7 @@ import type { GameState, SpeedMultiplier } from './core/types';
 import { type CameraState, VintageChartRenderer } from './render/mapRenderer';
 import { SailingHud } from './ui/hud/SailingHud';
 import { FleetLedgerModal } from './ui/modal/FleetLedgerModal';
+import { SettingsModal } from './ui/modal/SettingsModal';
 import { PortModal } from './ui/port/PortModal';
 
 export default function App() {
@@ -25,6 +27,8 @@ export default function App() {
     createInitialGameState()
   );
   const [showLedger, setShowLedger] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [followFleet, setFollowFleet] = useState(true);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -36,6 +40,7 @@ export default function App() {
     zoom: 1.0,
   });
   const followFleetRef = useRef(true);
+  const settingsOpenRef = useRef(false);
   const hoveredPortRef = useRef<string | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const dragRef = useRef<{
@@ -47,6 +52,17 @@ export default function App() {
   useEffect(() => {
     stateRef.current = gameState;
   }, [gameState]);
+
+  useEffect(() => {
+    followFleetRef.current = followFleet;
+  }, [followFleet]);
+
+  useEffect(() => {
+    settingsOpenRef.current = showSettings;
+    if (showSettings) {
+      keysRef.current.clear();
+    }
+  }, [showSettings]);
 
   const showTempFeedback = useCallback((msg: string | null) => {
     setFeedbackMsg(msg);
@@ -61,6 +77,16 @@ export default function App() {
       ) {
         return;
       }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowLedger((ledgerOpen) => {
+          if (ledgerOpen) return false;
+          setShowSettings((prev) => !prev);
+          return false;
+        });
+        return;
+      }
+      if (settingsOpenRef.current) return;
       keysRef.current.add(e.key.toLowerCase());
       if (e.code === 'Space' && !stateRef.current.fleet.dockedPortId) {
         e.preventDefault();
@@ -109,27 +135,29 @@ export default function App() {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      const keys = keysRef.current;
-      const turn =
-        (keys.has('a') || keys.has('arrowleft') ? -1 : 0) +
-        (keys.has('d') || keys.has('arrowright') ? 1 : 0);
-      const forward = keys.has('w') || keys.has('arrowup');
+      if (!settingsOpenRef.current) {
+        const keys = keysRef.current;
+        const turn =
+          (keys.has('a') || keys.has('arrowleft') ? -1 : 0) +
+          (keys.has('d') || keys.has('arrowright') ? 1 : 0);
+        const forward = keys.has('w') || keys.has('arrowup');
 
-      const prev = stateRef.current;
-      const next = stepSimulation(prev, dt, { turn, forward });
-      if (next !== prev) {
-        stateRef.current = next;
-        uiSyncAccum += dt;
-        // Sync React HUD ~12 times/sec or immediately on dock/day/discovery/gameover
-        if (
-          uiSyncAccum >= 0.08 ||
-          next.day !== prev.day ||
-          next.fleet.dockedPortId !== prev.fleet.dockedPortId ||
-          next.logs.length !== prev.logs.length ||
-          next.gameOver !== prev.gameOver
-        ) {
-          uiSyncAccum = 0;
-          setGameState(next);
+        const prev = stateRef.current;
+        const next = stepSimulation(prev, dt, { turn, forward });
+        if (next !== prev) {
+          stateRef.current = next;
+          uiSyncAccum += dt;
+          // Sync React HUD ~12 times/sec or immediately on dock/day/discovery/gameover
+          if (
+            uiSyncAccum >= 0.08 ||
+            next.day !== prev.day ||
+            next.fleet.dockedPortId !== prev.fleet.dockedPortId ||
+            next.logs.length !== prev.logs.length ||
+            next.gameOver !== prev.gameOver
+          ) {
+            uiSyncAccum = 0;
+            setGameState(next);
+          }
         }
       }
 
@@ -167,6 +195,7 @@ export default function App() {
     if (e.button === 2 || e.button === 1) {
       dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY };
       followFleetRef.current = false;
+      setFollowFleet(false);
       return;
     }
 
@@ -236,8 +265,33 @@ export default function App() {
 
   const handleCenterFleet = () => {
     followFleetRef.current = true;
+    setFollowFleet(true);
     cameraRef.current.x = wrapX(stateRef.current.fleet.pos.x);
     cameraRef.current.y = stateRef.current.fleet.pos.y;
+  };
+
+  const handleToggleFollowFleet = () => {
+    setFollowFleet((prev) => {
+      const next = !prev;
+      followFleetRef.current = next;
+      return next;
+    });
+  };
+
+  const handleResetCamera = () => {
+    followFleetRef.current = true;
+    setFollowFleet(true);
+    cameraRef.current.x = wrapX(stateRef.current.fleet.pos.x);
+    cameraRef.current.y = stateRef.current.fleet.pos.y;
+    cameraRef.current.zoom = 1.0;
+  };
+
+  const handleClearWaypoint = () => {
+    setGameState((prev) => {
+      const next = clearWaypoint(prev);
+      stateRef.current = next;
+      return next;
+    });
   };
 
   const handleSetSpeed = (spd: SpeedMultiplier) => {
@@ -251,6 +305,7 @@ export default function App() {
   const handleUndock = () => {
     showTempFeedback(null);
     followFleetRef.current = true;
+    setFollowFleet(true);
     setGameState((prev) => {
       const next = undock(prev);
       stateRef.current = next;
@@ -340,6 +395,11 @@ export default function App() {
 
   const handleRestart = () => {
     const fresh = createInitialGameState();
+    cameraRef.current.zoom = 1.0;
+    followFleetRef.current = true;
+    setFollowFleet(true);
+    setShowSettings(false);
+    setShowLedger(false);
     handleLoadState(fresh);
     showTempFeedback(null);
   };
@@ -362,6 +422,7 @@ export default function App() {
         onSetSpeed={handleSetSpeed}
         onCenterFleet={handleCenterFleet}
         onOpenLedger={() => setShowLedger(true)}
+        onOpenSettings={() => setShowSettings(true)}
         onDockPort={handleDockPort}
       />
 
@@ -384,6 +445,19 @@ export default function App() {
         <FleetLedgerModal
           state={gameState}
           onClose={() => setShowLedger(false)}
+        />
+      )}
+
+      {showSettings && (
+        <SettingsModal
+          state={gameState}
+          followFleet={followFleet}
+          onToggleFollowFleet={handleToggleFollowFleet}
+          onResetCamera={handleResetCamera}
+          onClearWaypoint={handleClearWaypoint}
+          onLoadState={handleLoadState}
+          onRestart={handleRestart}
+          onClose={() => setShowSettings(false)}
         />
       )}
 
