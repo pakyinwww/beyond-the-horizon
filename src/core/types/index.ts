@@ -116,12 +116,6 @@ export interface Landmark {
   description: string;
 }
 
-export interface Landmass {
-  id: string;
-  name: string;
-  points: Vec2[];
-}
-
 export interface WindFieldSample {
   angle: number; // direction wind blows TOWARD (radians)
   strength: number; // 0.3 - 1.5

@@ -1,10 +1,11 @@
 import {
   DOCK_DISTANCE,
-  LANDMASSES,
+  project,
   REGION_META,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../core/data/worldData';
+import { coastlines } from '../core/data/coastlines';
 import { sampleWind } from '../core/simulation/engine';
 import {
   distance,
@@ -32,6 +33,11 @@ export class VintageChartRenderer {
   private particles: WindParticle[] = [];
 
   constructor() {
+    for (const ring of coastlines) {
+      this.landPath.moveTo(ring[0].x, ring[0].y);
+      for (const p of ring) this.landPath.lineTo(p.x, p.y);
+      this.landPath.closePath();
+    }
     this.fogCanvas = document.createElement('canvas');
     this.fogCanvas.width = 122;
     this.fogCanvas.height = 80;
@@ -97,7 +103,7 @@ export class VintageChartRenderer {
     state: GameState,
     camera: CameraState,
     dtSeconds: number,
-    hoveredPortId: string | null
+    hoveredPortId: string | null,
   ): void {
     // Update frame-wide wind particles and fog texture once before tiling
     this.updateWindParticles(state, dtSeconds);
@@ -145,22 +151,22 @@ export class VintageChartRenderer {
       this.drawChartGridAndRhumbLines(ctx);
 
       // 3. Subtle sea zone labels (on revealed parchment)
-      this.drawRegionWatermarks(ctx);
+      this.drawRegionWatermarks(ctx, camera.zoom);
 
       // 4. Wind particles
       this.drawWindParticles(ctx, state);
 
       // 5. Landmasses with bathymetry halo + sepia ink coastlines
-      this.drawLandmasses(ctx);
+      this.drawLandmasses(ctx, camera, tile, width, height);
 
       // 6. Discovered landmarks
-      this.drawLandmarks(ctx, state);
+      this.drawLandmarks(ctx, state, camera.zoom);
 
       // 7. Discovered ports
-      this.drawPorts(ctx, state, hoveredPortId);
+      this.drawPorts(ctx, state, hoveredPortId, camera.zoom);
 
       // 8. Fleet wake trail, waypoint dashed ink line, and flagship icon
-      this.drawFleet(ctx, state);
+      this.drawFleet(ctx, state, camera.zoom);
 
       // 9. Vintage parchment Fog of War overlay
       this.drawFogOfWar(ctx, state);
@@ -211,11 +217,11 @@ export class VintageChartRenderer {
     ctx.strokeStyle = 'rgba(115, 86, 52, 0.14)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = 0; x < WORLD_WIDTH; x += 160) {
+    for (let x = 0; x < WORLD_WIDTH; x += WORLD_WIDTH / 24) {
       ctx.moveTo(x, 0);
       ctx.lineTo(x, WORLD_HEIGHT);
     }
-    for (let y = 0; y <= WORLD_HEIGHT; y += 160) {
+    for (let y = 0; y <= WORLD_HEIGHT; y += WORLD_WIDTH / 24) {
       ctx.moveTo(0, y);
       ctx.lineTo(WORLD_WIDTH, y);
     }
@@ -279,20 +285,25 @@ export class VintageChartRenderer {
     ctx.restore();
   }
 
-  private drawRegionWatermarks(ctx: CanvasRenderingContext2D): void {
+  private drawRegionWatermarks(ctx: CanvasRenderingContext2D, zoom: number): void {
     ctx.save();
-    ctx.font = 'italic 600 28px "Noto Serif TC", Georgia, serif';
+    ctx.font = 'italic 600 22px "Noto Serif TC", Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(92, 68, 42, 0.24)';
-    ctx.fillText('內海貿易圈', 620, 620);
-    ctx.fillText('信風群島海域', 1320, 650);
-    ctx.fillText('香料礁海', 1820, 890);
-
-    ctx.font = 'italic 500 15px "Cinzel", Georgia, serif';
-    ctx.fillStyle = 'rgba(92, 68, 42, 0.22)';
-    ctx.fillText('MARE INTERNUM', 620, 646);
-    ctx.fillText('ARCHIPELAGUS VENTI', 1320, 676);
-    ctx.fillText('MARE AROMATUM', 1820, 916);
+    ctx.fillStyle = 'rgba(92, 68, 42, 0.38)';
+    const labels: [string, number, number][] = [
+      ['北大西洋', -40, 33], ['南大西洋', -17, -26], ['印度洋', 78, -21],
+      ['北太平洋', -156, 34], ['南太平洋', -133, -25], ['南冰洋', 40, -60],
+    ];
+    if (zoom > 1.6) labels.push(['地中海', 17, 35], ['比斯開灣', -5, 45.5],
+      ['加勒比海', -75, 15], ['南海', 113, 14], ['阿拉伯海', 63, 15]);
+    for (const [name, lon, lat] of labels) {
+      const p = project(lon, lat);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(1 / zoom, 1 / zoom);
+      ctx.fillText(name, 0, 0);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -337,66 +348,63 @@ export class VintageChartRenderer {
     ctx.restore();
   }
 
-  private drawLandmasses(ctx: CanvasRenderingContext2D): void {
-    for (const land of LANDMASSES) {
-      const pts = land.points;
-      if (pts.length < 3) continue;
+  private readonly landPath = new Path2D();
+  private readonly landCache = document.createElement('canvas');
+  private cachedView = { x: 0, y: 0, zoom: 0 };
 
-      const tracePoly = () => {
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < pts.length; i++) {
-          ctx.lineTo(pts[i].x, pts[i].y);
-        }
-        ctx.closePath();
-      };
-
-      // Outer shallow-water contour ring
-      tracePoly();
-      ctx.strokeStyle = 'rgba(116, 146, 144, 0.24)';
-      ctx.lineWidth = 22;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-
-      tracePoly();
-      ctx.strokeStyle = 'rgba(116, 146, 144, 0.34)';
-      ctx.lineWidth = 9;
-      ctx.stroke();
-
-      // Parchment landmass fill
-      tracePoly();
-      ctx.fillStyle = '#c8ac78';
-      ctx.fill();
-
-      // Inner darker shoreline shade
-      ctx.strokeStyle = '#4e3720';
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
-
-      // Landmass name label at centroid
-      let cx = 0;
-      let cy = 0;
-      for (const p of pts) {
-        cx += p.x;
-        cy += p.y;
+  private drawLandmasses(
+    ctx: CanvasRenderingContext2D, camera: CameraState, tile: number,
+    width: number, height: number
+  ): void {
+    // Reuse a padded viewport while sailing. Rasterize from the original
+    // vector coastline whenever the scale changes or we pan past the margin.
+    const cache = this.landCache;
+    const view = this.cachedView;
+    const z = camera.zoom;
+    const pad = 160;
+    if (view.zoom !== z || cache.width !== width + 2 * pad ||
+        cache.height !== height + 2 * pad ||
+        Math.abs(camera.x - view.x) * z > pad || Math.abs(camera.y - view.y) * z > pad) {
+      this.cachedView = { ...camera };
+      cache.width = width + 2 * pad;
+      cache.height = height + 2 * pad;
+      const layer = cache.getContext('2d')!;
+      layer.translate(cache.width / 2, cache.height / 2);
+      layer.scale(z, z);
+      layer.translate(-camera.x, -camera.y);
+      const radius = cache.width / (2 * z);
+      const first = Math.floor((camera.x - radius) / WORLD_WIDTH);
+      const last = Math.floor((camera.x + radius) / WORLD_WIDTH);
+      for (let i = first; i <= last; i++) {
+        layer.save();
+        layer.translate(i * WORLD_WIDTH, 0);
+        layer.lineJoin = 'round';
+        layer.strokeStyle = 'rgba(92, 142, 145, 0.32)';
+        layer.lineWidth = 7 / Math.sqrt(z);
+        layer.stroke(this.landPath);
+        layer.fillStyle = '#c8ac78';
+        layer.fill(this.landPath, 'evenodd');
+        layer.lineWidth = 1.15 / z;
+        layer.strokeStyle = '#604829';
+        layer.stroke(this.landPath);
+        layer.restore();
       }
-      cx /= pts.length;
-      cy /= pts.length;
-
-      ctx.save();
-      ctx.font = '600 15px "Noto Serif TC", Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(68, 46, 24, 0.58)';
-      ctx.fillText(land.name, cx, cy);
-      ctx.restore();
     }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    ctx.clip();
+    ctx.drawImage(cache, this.cachedView.x - tile * WORLD_WIDTH - cache.width / (2 * z),
+      this.cachedView.y - cache.height / (2 * z), cache.width / z, cache.height / z);
+    ctx.restore();
   }
 
-  private drawLandmarks(ctx: CanvasRenderingContext2D, state: GameState): void {
+  private drawLandmarks(ctx: CanvasRenderingContext2D, state: GameState, zoom: number): void {
     for (const lm of state.landmarks) {
       if (!lm.discovered) continue;
       ctx.save();
       ctx.translate(lm.pos.x, lm.pos.y);
+      ctx.scale(1 / Math.max(1, zoom), 1 / Math.max(1, zoom));
 
       // Golden compass-star marker
       ctx.fillStyle = '#b97b1e';
@@ -426,7 +434,8 @@ export class VintageChartRenderer {
   private drawPorts(
     ctx: CanvasRenderingContext2D,
     state: GameState,
-    hoveredPortId: string | null
+    hoveredPortId: string | null,
+    zoom: number
   ): void {
     for (const port of state.ports) {
       if (!port.discovered) continue;
@@ -439,6 +448,7 @@ export class VintageChartRenderer {
 
       ctx.save();
       ctx.translate(port.pos.x, port.pos.y);
+      ctx.scale(1 / Math.max(1, zoom), 1 / Math.max(1, zoom));
 
       if (isHovered || isDockable || isDocked) {
         ctx.beginPath();
@@ -486,7 +496,7 @@ export class VintageChartRenderer {
     }
   }
 
-  private drawFleet(ctx: CanvasRenderingContext2D, state: GameState): void {
+  private drawFleet(ctx: CanvasRenderingContext2D, state: GameState, zoom: number): void {
     const { fleet } = state;
 
     // Wake trail (unwrapped backwards from fleet.pos so crossing the seam stays continuous)
@@ -546,6 +556,7 @@ export class VintageChartRenderer {
     // Ship silhouette
     ctx.save();
     ctx.translate(fleet.pos.x, fleet.pos.y);
+    ctx.scale(1 / Math.max(1, zoom), 1 / Math.max(1, zoom));
     ctx.rotate(fleet.heading);
 
     // Shadow
@@ -613,7 +624,7 @@ export class VintageChartRenderer {
         data[idx] = 191;
         data[idx + 1] = 164;
         data[idx + 2] = 118;
-        data[idx + 3] = 242;
+        data[idx + 3] = 192;
       }
     };
 

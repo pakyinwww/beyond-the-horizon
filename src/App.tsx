@@ -37,7 +37,7 @@ export default function App() {
   const cameraRef = useRef<CameraState>({
     x: gameState.fleet.pos.x,
     y: gameState.fleet.pos.y,
-    zoom: 1.0,
+    zoom: 2.5,
   });
   const followFleetRef = useRef(true);
   const settingsOpenRef = useRef(false);
@@ -256,11 +256,15 @@ export default function App() {
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    const factor = e.deltaY > 0 ? 0.9 : 1.1;
-    cameraRef.current.zoom = Math.max(
-      0.55,
-      Math.min(1.85, cameraRef.current.zoom * factor)
-    );
+    const camera = cameraRef.current;
+    const zoom = Math.max(0.35, Math.min(10, camera.zoom * (e.deltaY > 0 ? 0.9 : 1 / 0.9)));
+    if (!followFleetRef.current) {
+      const delta = 1 / camera.zoom - 1 / zoom;
+      camera.x = wrapX(camera.x + (e.clientX - window.innerWidth / 2) * delta);
+      camera.y = Math.max(0, Math.min(WORLD_HEIGHT,
+        camera.y + (e.clientY - window.innerHeight / 2) * delta));
+    }
+    camera.zoom = zoom;
   };
 
   const handleCenterFleet = () => {
@@ -283,7 +287,7 @@ export default function App() {
     setFollowFleet(true);
     cameraRef.current.x = wrapX(stateRef.current.fleet.pos.x);
     cameraRef.current.y = stateRef.current.fleet.pos.y;
-    cameraRef.current.zoom = 1.0;
+    cameraRef.current.zoom = 2.5;
   };
 
   const handleClearWaypoint = () => {
@@ -395,7 +399,7 @@ export default function App() {
 
   const handleRestart = () => {
     const fresh = createInitialGameState();
-    cameraRef.current.zoom = 1.0;
+    cameraRef.current.zoom = 2.5;
     followFleetRef.current = true;
     setFollowFleet(true);
     setShowSettings(false);

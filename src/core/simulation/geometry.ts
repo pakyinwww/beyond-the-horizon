@@ -1,4 +1,5 @@
-import { LANDMASSES, WORLD_HEIGHT, WORLD_WIDTH } from '../data/worldData';
+import { coastlines } from '../data/coastlines';
+import { WORLD_HEIGHT, WORLD_WIDTH } from '../data/worldData';
 import type { Vec2 } from '../types';
 
 export function wrapX(x: number, width = WORLD_WIDTH): number {
@@ -32,33 +33,32 @@ export function normalizeAngle(angle: number): number {
   return a;
 }
 
-export function isPointInPolygon(point: Vec2, polygon: Vec2[]): boolean {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const xi = polygon[i].x;
-    const yi = polygon[i].y;
-    const xj = polygon[j].x;
-    const yj = polygon[j].y;
-
-    const intersect =
-      yi > point.y !== yj > point.y &&
-      point.x < ((xj - xi) * (point.y - yi)) / (yj - yi + 1e-9) + xi;
-    if (intersect) inside = !inside;
+// Index edges by horizontal strip so each sailing tick only examines
+// nearby latitudes. Use the same even-odd rule as the canvas fill.
+const strips = Array.from({ length: WORLD_HEIGHT }, () => [] as [Vec2, Vec2][]);
+for (const ring of coastlines) {
+  let a = ring[ring.length - 1];
+  for (const b of ring) {
+    const edge: [Vec2, Vec2] = [a, b];
+    const end = Math.ceil(Math.max(a.y, b.y));
+    for (let row = Math.floor(Math.min(a.y, b.y)); row < end; row++) {
+      strips[row].push(edge);
+    }
+    a = b;
   }
-  return inside;
 }
 
-export function isPointOnLand(point: Vec2): boolean {
-  if (point.y < 12 || point.y > WORLD_HEIGHT - 12) {
-    return true;
-  }
-  const wrappedPoint: Vec2 = { x: wrapX(point.x), y: point.y };
-  for (const landmass of LANDMASSES) {
-    if (isPointInPolygon(wrappedPoint, landmass.points)) {
-      return true;
+export function isPointOnLand({ x, y }: Vec2): boolean {
+  if (y < 12 || y > WORLD_HEIGHT - 12) return true;
+  x = wrapX(x);
+  let inside = false;
+  for (const [a, b] of strips[Math.floor(y)]) {
+    if ((a.y > y) !== (b.y > y) &&
+        x < a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) {
+      inside = !inside;
     }
   }
-  return false;
+  return inside;
 }
 
 /**

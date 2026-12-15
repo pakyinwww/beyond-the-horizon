@@ -1,7 +1,6 @@
 import type {
   GoodDef,
   Landmark,
-  Landmass,
   Port,
   PortFacilityId,
   PortMarketEntry,
@@ -9,9 +8,9 @@ import type {
   ShipClass,
 } from '../types';
 
-export const WORLD_WIDTH = 2400;
+export const WORLD_WIDTH = 3200;
 export const WORLD_HEIGHT = 1600;
-export const FOG_COLS = 120;
+export const FOG_COLS = 160;
 export const FOG_ROWS = 80;
 export const DOCK_DISTANCE = 48;
 export const LANDMARK_DISCOVER_DISTANCE = 72;
@@ -190,107 +189,10 @@ export const GOODS: Record<string, GoodDef> = {
 
 export const GOOD_LIST: GoodDef[] = Object.values(GOODS);
 
-// Handcrafted fictional landmasses for the vintage sea chart (2400 x 1600)
-export const LANDMASSES: Landmass[] = [
-  {
-    id: 'solaria_continent',
-    name: '索拉里亞舊大陸',
-    points: [
-      { x: 75, y: 0 },
-      { x: 820, y: 0 },
-      { x: 860, y: 120 },
-      { x: 760, y: 260 },
-      { x: 640, y: 310 },
-      { x: 560, y: 420 },
-      { x: 430, y: 470 },
-      { x: 350, y: 610 },
-      { x: 250, y: 740 },
-      { x: 180, y: 920 },
-      { x: 95, y: 1030 },
-      { x: 45, y: 940 },
-      { x: 55, y: 720 },
-      { x: 85, y: 510 },
-      { x: 50, y: 270 },
-    ],
-  },
-  {
-    id: 'oakhaven_isle',
-    name: '橡木半島',
-    points: [
-      { x: 520, y: 890 },
-      { x: 640, y: 840 },
-      { x: 760, y: 910 },
-      { x: 790, y: 1050 },
-      { x: 690, y: 1160 },
-      { x: 540, y: 1120 },
-      { x: 480, y: 1010 },
-    ],
-  },
-  {
-    id: 'zephyr_island',
-    name: '西風主島',
-    points: [
-      { x: 1140, y: 240 },
-      { x: 1290, y: 200 },
-      { x: 1410, y: 290 },
-      { x: 1380, y: 430 },
-      { x: 1240, y: 480 },
-      { x: 1120, y: 390 },
-    ],
-  },
-  {
-    id: 'coral_atoll',
-    name: '珊瑚雙島',
-    points: [
-      { x: 1260, y: 830 },
-      { x: 1390, y: 780 },
-      { x: 1490, y: 880 },
-      { x: 1450, y: 1020 },
-      { x: 1310, y: 1060 },
-      { x: 1210, y: 960 },
-    ],
-  },
-  {
-    id: 'amber_peninsula',
-    name: '琥珀群礁',
-    points: [
-      { x: 1040, y: 1250 },
-      { x: 1210, y: 1220 },
-      { x: 1310, y: 1330 },
-      { x: 1240, y: 1460 },
-      { x: 1070, y: 1470 },
-      { x: 990, y: 1360 },
-    ],
-  },
-  {
-    id: 'spice_archipelago',
-    name: '肉桂大島',
-    points: [
-      { x: 1860, y: 420 },
-      { x: 2040, y: 350 },
-      { x: 2210, y: 450 },
-      { x: 2260, y: 650 },
-      { x: 2140, y: 790 },
-      { x: 1940, y: 760 },
-      { x: 1820, y: 610 },
-    ],
-  },
-  {
-    id: 'jade_continent',
-    name: '翡翠東岸',
-    points: [
-      { x: 1960, y: 1080 },
-      { x: 2180, y: 1020 },
-      { x: 2320, y: 1120 },
-      { x: 2350, y: 1320 },
-      { x: 2300, y: 1510 },
-      { x: 2270, y: 1600 },
-      { x: 1880, y: 1600 },
-      { x: 1840, y: 1360 },
-      { x: 1900, y: 1190 },
-    ],
-  },
-];
+// Equirectangular projection, with the antimeridian at the chart seam.
+export function project(lon: number, lat: number) {
+  return { x: ((lon + 180) / 360) * WORLD_WIDTH, y: ((90 - lat) / 180) * WORLD_HEIGHT };
+}
 
 const ALL_FACILITIES: PortFacilityId[] = [
   'market',
@@ -319,7 +221,7 @@ export function createInitialPorts(): Port[] {
       name: '索拉里亞港',
       subtitle: '內海王冠母港',
       region: 'inner_sea',
-      pos: { x: 455, y: 505 },
+      pos: project(-9.65, 38.65),
       discovered: true,
       commercialLevel: 3,
       industrialLevel: 3,
@@ -333,7 +235,7 @@ export function createInitialPorts(): Port[] {
       name: '維羅納灣',
       subtitle: '工匠與織布之城',
       region: 'inner_sea',
-      pos: { x: 785, y: 280 },
+      pos: project(5.3, 43.15),
       discovered: true,
       commercialLevel: 3,
       industrialLevel: 4,
@@ -347,7 +249,7 @@ export function createInitialPorts(): Port[] {
       name: '橡木良港',
       subtitle: '造船林場海灣',
       region: 'inner_sea',
-      pos: { x: 565, y: 855 },
+      pos: project(-4.9, 48.15),
       discovered: false,
       commercialLevel: 2,
       industrialLevel: 3,
@@ -361,7 +263,7 @@ export function createInitialPorts(): Port[] {
       name: '西風岬',
       subtitle: '信風前哨站',
       region: 'trade_winds',
-      pos: { x: 1125, y: 415 },
+      pos: project(-16.8, 28.6),
       discovered: false,
       commercialLevel: 2,
       industrialLevel: 2,
@@ -375,7 +277,7 @@ export function createInitialPorts(): Port[] {
       name: '珊瑚尖塔',
       subtitle: '珍珠貿易集散地',
       region: 'trade_winds',
-      pos: { x: 1225, y: 925 },
+      pos: project(-59.85, 13.1),
       discovered: false,
       commercialLevel: 3,
       industrialLevel: 2,
@@ -389,7 +291,7 @@ export function createInitialPorts(): Port[] {
       name: '琥珀拱門',
       subtitle: '南海秘寶港',
       region: 'trade_winds',
-      pos: { x: 1095, y: 1225 },
+      pos: project(18.2, -34.5),
       discovered: false,
       commercialLevel: 2,
       industrialLevel: 2,
@@ -403,7 +305,7 @@ export function createInitialPorts(): Port[] {
       name: '肉桂環礁',
       subtitle: '香料之海門戶',
       region: 'spice_reefs',
-      pos: { x: 1835, y: 585 },
+      pos: project(79.5, 6.7),
       discovered: false,
       commercialLevel: 3,
       industrialLevel: 2,
@@ -417,14 +319,14 @@ export function createInitialPorts(): Port[] {
       name: '翡翠要塞',
       subtitle: '東方絲綢王城',
       region: 'spice_reefs',
-      pos: { x: 1895, y: 1165 },
+      pos: project(113.9, 21.95),
       discovered: false,
       commercialLevel: 4,
       industrialLevel: 4,
       facilities: ALL_FACILITIES,
       market: createMarket(['silk', 'pepper', 'cinnamon']),
       description:
-        '位於世界東南盡頭的宏偉古城，雲錦絲綢舉世無雙，唯有備足補給的遠洋船長能抵達。',
+        '位於亞洲東南海岸的宏偉古城，雲錦絲綢舉世無雙，唯有備足補給的遠洋船長能抵達。',
     },
   ];
 }
@@ -434,7 +336,7 @@ export function createInitialLandmarks(): Landmark[] {
     {
       id: 'sunken_sundial',
       name: '沉沒日晷遺跡',
-      pos: { x: 920, y: 675 },
+      pos: project(-25, 36),
       discovered: false,
       rewardGold: 450,
       rewardFame: 80,
@@ -444,7 +346,7 @@ export function createInitialLandmarks(): Landmark[] {
     {
       id: 'whale_graveyard',
       name: '巨鯨骨礁',
-      pos: { x: 1560, y: 620 },
+      pos: project(-38, -54),
       discovered: false,
       rewardGold: 750,
       rewardFame: 140,
@@ -454,7 +356,7 @@ export function createInitialLandmarks(): Landmark[] {
     {
       id: 'boiling_eye',
       name: '沸騰海眼',
-      pos: { x: 1580, y: 1290 },
+      pos: project(156, -18),
       discovered: false,
       rewardGold: 950,
       rewardFame: 180,
@@ -464,7 +366,7 @@ export function createInitialLandmarks(): Landmark[] {
     {
       id: 'ancient_lighthouse',
       name: '失落古燈塔',
-      pos: { x: 1620, y: 175 },
+      pos: project(-19, 63),
       discovered: false,
       rewardGold: 850,
       rewardFame: 160,

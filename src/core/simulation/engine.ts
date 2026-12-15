@@ -219,7 +219,7 @@ export function createInitialGameState(): GameState {
   const wind = sampleWind(startPos, 1);
 
   return {
-    version: 1,
+    version: 2,
     day: 1,
     dayProgress: 0,
     gold: 1800,
