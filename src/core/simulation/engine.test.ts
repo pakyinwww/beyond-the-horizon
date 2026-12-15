@@ -12,7 +12,7 @@ import {
 } from './engine';
 import { distance, isPointOnLand, wrapX, wrappedDeltaX } from './geometry';
 
-describe('Sails of the Unknown Core Simulation', () => {
+describe('Beyond the Horizon Core Simulation', () => {
   it('initializes at Solaria with flagship and starting fog revealed', () => {
     const state = createInitialGameState();
     expect(state.fleet.dockedPortId).toBe('solaria');

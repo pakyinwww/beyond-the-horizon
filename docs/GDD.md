@@ -1,4 +1,4 @@
-# Sails of the Unknown — 遊戲設計文件 (GDD)
+# Beyond the Horizon — 山海無疆 遊戲設計文件 (GDD)
 
 > **一句話定位**：復古航海圖美學 ×《大航海時代2》深度艦隊與港口體驗 × 探索驅動貿易與遠洋生存的 Web 航海策略遊戲。
 
