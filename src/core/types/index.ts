@@ -63,7 +63,10 @@ export interface Ship {
   cargo: CargoSlot[];
 }
 
+export type TravelMode = 'ship' | 'carriage';
+
 export interface Fleet {
+  travelMode?: TravelMode; // Older saves default to ship.
   ships: Ship[];
   officers: Officer[];
   pos: Vec2;

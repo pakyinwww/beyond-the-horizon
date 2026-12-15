@@ -553,6 +553,48 @@ export class VintageChartRenderer {
       ctx.restore();
     }
 
+    if (fleet.travelMode === 'carriage') {
+      ctx.save();
+      ctx.translate(fleet.pos.x, fleet.pos.y);
+      ctx.scale(1 / zoom, 1 / zoom);
+      ctx.rotate(fleet.heading);
+      ctx.strokeStyle = '#321e10';
+      ctx.lineWidth = 1.5;
+      ctx.lineJoin = 'round';
+      // Cart wheels, shafts and canvas cover viewed from above.
+      ctx.fillStyle = '#58321a';
+      for (const side of [-1, 1]) {
+        ctx.fillRect(-13, side * 8 - 1.5, 12, 3);
+        ctx.fillRect(-1, side * 4 - 1, 13, 2);
+      }
+      ctx.fillStyle = '#fff0c6';
+      ctx.beginPath();
+      ctx.roundRect(-16, -7, 17, 14, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#9b351e';
+      ctx.fillRect(-10, -7, 4, 14);
+      // Chestnut horse, ears and bridle indicate the direction of travel.
+      ctx.fillStyle = '#ae6735';
+      ctx.beginPath();
+      ctx.ellipse(9, 0, 7, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(13, -4);
+      ctx.lineTo(20, -2);
+      ctx.lineTo(20, 2);
+      ctx.lineTo(13, 4);
+      ctx.lineTo(15, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#321e10';
+      ctx.fillRect(8, -4, 2, 8);
+      ctx.restore();
+      return;
+    }
+
     // Ship silhouette
     ctx.save();
     ctx.translate(fleet.pos.x, fleet.pos.y);

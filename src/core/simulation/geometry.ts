@@ -61,6 +61,25 @@ export function isPointOnLand({ x, y }: Vec2): boolean {
   return inside;
 }
 
+// Prefer a spot with room to turn, even when the nearest coast is a tiny islet.
+export function findCarriageStart(port: Vec2, radius: number): Vec2 | null {
+  let fallback: Vec2 | null = null;
+  for (let r = 1; r < radius; r++) {
+    for (let i = 0; i < 48; i++) {
+      const angle = i * Math.PI / 24;
+      const x = wrapX(port.x + r * Math.cos(angle));
+      const y = port.y + r * Math.sin(angle);
+      if (!isPointOnLand({ x, y })) continue;
+      fallback ??= { x, y };
+      if (isPointOnLand({ x: x + 4, y }) && isPointOnLand({ x: x - 4, y }) &&
+          isPointOnLand({ x, y: y + 4 }) && isPointOnLand({ x, y: y - 4 })) {
+        return { x, y };
+      }
+    }
+  }
+  return fallback;
+}
+
 /**
  * Finds a nearby open-water spawn/undock point around a port position.
  */

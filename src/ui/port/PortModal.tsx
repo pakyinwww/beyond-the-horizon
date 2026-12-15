@@ -34,11 +34,11 @@ import {
   loadGameFromSlot,
   saveGameToSlot,
 } from '../../core/storage/saveSystem';
-import type { GameState, PortFacilityId } from '../../core/types';
+import type { GameState, PortFacilityId, TravelMode } from '../../core/types';
 
 interface PortModalProps {
   state: GameState;
-  onUndock: () => void;
+  onUndock: (mode: TravelMode) => void;
   onBuyGood: (shipId: string, goodId: string, qty: number) => void;
   onSellGood: (shipId: string, goodId: string, qty: number) => void;
   onBuySupply: (shipId: string, type: 'water' | 'food', amount: number) => void;
@@ -144,13 +144,22 @@ export function PortModal({
             <p className="mt-1 text-xs text-[#4f3820]">{port.description}</p>
           </div>
 
-          <button
-            onClick={onUndock}
-            className="wax-btn flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold cursor-pointer"
-          >
-            <Anchor className="h-4 w-4" />
-            起錨出航
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => onUndock('carriage')}
+              title="沿陸路旅行，與艦隊共用貨物、人員及補給"
+              className="flex items-center gap-2 rounded-lg border border-[#6b4c2a] bg-[#f9f1dc] px-4 py-2 text-sm font-bold text-[#4f3820] hover:bg-[#eedbb5] cursor-pointer"
+            >
+              <span aria-hidden="true">🐎</span>乘馬車
+            </button>
+            <button
+              onClick={() => onUndock('ship')}
+              className="wax-btn flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold cursor-pointer"
+            >
+              <Anchor className="h-4 w-4" />
+              起錨出航
+            </button>
+          </div>
         </div>
 
         {/* Facility Navigation Tabs */}

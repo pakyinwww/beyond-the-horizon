@@ -15,7 +15,7 @@ import {
   stepSimulation,
   undock,
 } from './core/simulation/engine';
-import type { GameState, SpeedMultiplier } from './core/types';
+import type { GameState, SpeedMultiplier, TravelMode } from './core/types';
 import { type CameraState, VintageChartRenderer } from './render/mapRenderer';
 import { SailingHud } from './ui/hud/SailingHud';
 import { FleetLedgerModal } from './ui/modal/FleetLedgerModal';
@@ -306,12 +306,12 @@ export default function App() {
     });
   };
 
-  const handleUndock = () => {
+  const handleUndock = (mode: TravelMode) => {
     showTempFeedback(null);
     followFleetRef.current = true;
     setFollowFleet(true);
     setGameState((prev) => {
-      const next = undock(prev);
+      const next = undock(prev, mode);
       stateRef.current = next;
       return next;
     });

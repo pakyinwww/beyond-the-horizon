@@ -12,7 +12,7 @@ export function saveGameToSlot(slotId: string, state: GameState): SaveSlotMeta {
     day: state.day,
     gold: state.gold,
     fame: state.fame,
-    portName: port ? port.name : '海上航行中',
+    portName: port?.name ?? (state.fleet.travelMode === 'carriage' ? '馬車陸行中' : '海上航行中'),
     exploredPct: getExploredPercentage(state),
   };
 

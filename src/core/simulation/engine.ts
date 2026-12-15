@@ -15,11 +15,13 @@ import type {
   LogEntry,
   Ship,
   SpeedMultiplier,
+  TravelMode,
   Vec2,
   WindFieldSample,
 } from '../types';
 import {
   distance,
+  findCarriageStart,
   findNearestWaterPoint,
   isPointOnLand,
   normalizeAngle,
@@ -28,6 +30,7 @@ import {
 } from './geometry';
 
 export const DAYS_PER_REAL_SECOND = 0.42;
+export const CARRIAGE_SPEED = 40;
 export const WATER_PRICE = 6;
 export const FOOD_PRICE = 9;
 export const SAILOR_HIRE_PRICE = 24;
@@ -156,6 +159,7 @@ export function calculateFleetSpeed(
   wind: WindFieldSample
 ): number {
   if (state.fleet.ships.length === 0) return 0;
+  if (state.fleet.travelMode === 'carriage') return CARRIAGE_SPEED;
 
   let slowest = Infinity;
   const alignment = Math.cos(heading - wind.angle); // 1 = tailwind, -1 = headwind
@@ -232,6 +236,7 @@ export function createInitialGameState(): GameState {
     fogGrid,
     fleet: {
       ships: [flagship],
+      travelMode: 'ship',
       officers: [
         {
           id: captainId,
@@ -299,16 +304,21 @@ export function clearWaypoint(state: GameState): GameState {
   };
 }
 
-export function undock(state: GameState): GameState {
+export function undock(state: GameState, travelMode: TravelMode = 'ship'): GameState {
   if (!state.fleet.dockedPortId) return state;
   const port = state.ports.find((p) => p.id === state.fleet.dockedPortId);
-  const spawn = port ? findNearestWaterPoint(port.pos, 34) : state.fleet.pos;
+  if (!port) return state;
+  const byLand = travelMode === 'carriage';
+  const spawn = byLand ? findCarriageStart(port.pos, DOCK_DISTANCE) : findNearestWaterPoint(port.pos, 34);
+  if (!spawn) return state;
   return {
     ...state,
     speedMultiplier: state.speedMultiplier === 0 ? 1 : state.speedMultiplier,
     fleet: {
       ...state.fleet,
       pos: spawn,
+      travelMode,
+      heading: byLand ? Math.atan2(spawn.y - port.pos.y, wrappedDeltaX(port.pos.x, spawn.x)) : state.fleet.heading,
       dockedPortId: null,
       waypoint: null,
       trail: [spawn],
@@ -318,7 +328,7 @@ export function undock(state: GameState): GameState {
         id: `undock-${state.day}-${Date.now()}`,
         day: state.day,
         type: 'info' as const,
-        text: `艦隊起錨離開 ${port?.name ?? '港口'}，駛入大海。`,
+        text: byLand ? `乘馬車離開 ${port.name}，沿陸路出發。` : `艦隊起錨離開 ${port.name}，駛入大海。`,
       },
       ...state.logs,
     ].slice(0, 60),
@@ -342,7 +352,7 @@ export function dockAtPort(state: GameState, portId: string): GameState {
         id: `dock-${state.day}-${Date.now()}`,
         day: state.day,
         type: 'info' as const,
-        text: `艦隊平安停泊於 ${port.name}。`,
+        text: state.fleet.travelMode === 'carriage' ? `馬車抵達 ${port.name}。` : `艦隊平安停泊於 ${port.name}。`,
       },
       ...state.logs,
     ].slice(0, 60),
@@ -527,7 +537,7 @@ function advanceDailyTick(state: GameState): GameState {
     }
 
     // Mild open-ocean storm chance in outer seas
-    if (state.fleet.pos.x > 1100 && Math.random() < 0.05) {
+    if (state.fleet.travelMode !== 'carriage' && state.fleet.pos.x > 1100 && Math.random() < 0.05) {
       const dmg = Math.floor(3 + Math.random() * 6);
       hp = Math.max(0, hp - dmg);
       morale = Math.max(0, morale - 4);
@@ -554,7 +564,9 @@ function advanceDailyTick(state: GameState): GameState {
     gameOverReason = '旗艦在風暴中沉沒，艦隊覆沒於未知海域。';
   } else if (flagship.crew <= 0) {
     gameOver = true;
-    gameOverReason = '補給耗盡，旗艦已無力操帆，漂流於無盡大海之中。';
+    gameOverReason = state.fleet.travelMode === 'carriage'
+      ? '補給耗盡，已無人能駕駛馬車。'
+      : '補給耗盡，旗艦已無力操帆，漂流於無盡大海之中。';
   }
 
   // Slowly restock ports & mean-revert prices
@@ -599,6 +611,7 @@ export function stepSimulation(
   if (dtDays <= 0) return state;
 
   const wind = sampleWind(state.fleet.pos, state.day);
+  const byLand = state.fleet.travelMode === 'carriage';
   let heading = state.fleet.heading;
   let waypoint = state.fleet.waypoint;
   let isMoving = false;
@@ -614,7 +627,7 @@ export function stepSimulation(
     const dx = wrappedDeltaX(state.fleet.pos.x, waypoint.x, state.worldWidth);
     const dy = waypoint.y - state.fleet.pos.y;
     const dist = Math.hypot(dx, dy);
-    if (dist <= 10) {
+    if (dist <= (byLand ? 1 : 10)) {
       waypoint = null;
       isMoving = false;
     } else {
@@ -622,7 +635,7 @@ export function stepSimulation(
       const diff = normalizeAngle(targetAngle - heading);
       const maxTurn = dtSeconds * 4.5 * Math.max(1, state.speedMultiplier * 0.6);
       heading =
-        Math.abs(diff) <= maxTurn
+        byLand || Math.abs(diff) <= maxTurn
           ? targetAngle
           : normalizeAngle(heading + Math.sign(diff) * maxTurn);
       isMoving = true;
@@ -635,11 +648,25 @@ export function stepSimulation(
 
   if (isMoving) {
     speed = calculateFleetSpeed(state, heading, wind);
-    const stepDist = speed * dtDays;
+    const stepDist = byLand && waypoint ? Math.min(speed * dtDays, distance(pos, waypoint)) : speed * dtDays;
     const nextX = wrapX(pos.x + Math.cos(heading) * stepDist, state.worldWidth);
     const nextY = pos.y + Math.sin(heading) * stepDist;
 
-    if (!isPointOnLand({ x: nextX, y: nextY })) {
+    if (byLand) {
+      // Check along the route so fast travel cannot skip narrow channels.
+      const start = pos;
+      const steps = Math.ceil(stepDist / 0.4);
+      for (let i = 1; i <= steps; i++) {
+        const x = wrapX(start.x + wrappedDeltaX(start.x, nextX) * i / steps);
+        const y = start.y + (nextY - start.y) * i / steps;
+        if (y < 16 || y > state.worldHeight - 16 || !isPointOnLand({ x, y })) {
+          speed = 0;
+          waypoint = null;
+          break;
+        }
+        pos = { x, y };
+      }
+    } else if (!isPointOnLand({ x: nextX, y: nextY })) {
       pos = { x: nextX, y: nextY };
     } else if (!isPointOnLand({ x: nextX, y: pos.y })) {
       pos = { x: nextX, y: pos.y };
@@ -707,7 +734,7 @@ export function stepSimulation(
   if (waypoint) {
     for (const p of ports) {
       if (
-        distance(waypoint, p.pos) <= DOCK_DISTANCE + 16 &&
+        distance(waypoint, p.pos) <= (byLand ? 0.01 : DOCK_DISTANCE + 16) &&
         distance(pos, p.pos) <= DOCK_DISTANCE
       ) {
         dockedPortId = p.id;
@@ -717,7 +744,7 @@ export function stepSimulation(
           id: `autodock-${p.id}-${state.day}-${Date.now()}`,
           day: state.day,
           type: 'info',
-          text: `抵達並停泊於 ${p.name}。`,
+          text: byLand ? `馬車抵達 ${p.name}。` : `抵達並停泊於 ${p.name}。`,
         });
         break;
       }

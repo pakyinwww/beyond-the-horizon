@@ -51,6 +51,7 @@ export function SailingHud({
   const flagship = state.fleet.ships[0];
   const nearbyPort = findNearbyDockablePort(state);
   const isDocked = state.fleet.dockedPortId !== null;
+  const byLand = state.fleet.travelMode === 'carriage';
   const lowSupply = supplies.daysRemaining <= 3;
 
   return (
@@ -117,7 +118,12 @@ export function SailingHud({
             </div>
           )}
 
-          {/* Wind Compass Widget */}
+          {byLand ? (
+            <div className="parchment-panel rounded-lg px-3 py-1.5 text-xs text-[#4f3820]">
+              <strong>馬車 · 陸路</strong>
+              <div>{state.fleet.currentSpeed ? '行進中' : '已停車'}</div>
+            </div>
+          ) : (
           <div className="parchment-panel pointer-events-auto flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs">
             <div className="relative flex h-8 w-8 items-center justify-center rounded-full border border-[#6b4c2a]/60 bg-[#f9f1dc]">
               <div
@@ -142,6 +148,7 @@ export function SailingHud({
             </div>
           </div>
 
+          )}
           <button
             onClick={onCenterFleet}
             className="parchment-panel pointer-events-auto flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-bold text-[#3b2816] hover:bg-[#ead8b3] cursor-pointer"
@@ -176,8 +183,8 @@ export function SailingHud({
           {/* Captain's Log */}
           <div className="parchment-panel pointer-events-auto w-full max-w-md rounded-lg p-2.5">
             <div className="mb-1 flex items-center justify-between border-b border-[#6b4c2a]/25 pb-1 text-[11px] font-bold tracking-wide text-[#6b4c2a]">
-              <span>航海日誌</span>
-              <span className="font-normal">左鍵設航點 · 右鍵拖曳 · 滾輪縮放 · WASD 操舵</span>
+              <span>{byLand ? '行程日誌' : '航海日誌'}</span>
+              <span className="font-normal">{byLand ? '左鍵選陸地 · W 前進 · A/D 轉向 · 近港可換船' : '左鍵設航點 · 右鍵拖曳 · 滾輪縮放 · WASD 操舵'}</span>
             </div>
             <div className="max-h-24 space-y-1 overflow-y-auto pr-1 text-xs leading-relaxed">
               {state.logs.slice(0, 6).map((log) => (
@@ -210,7 +217,7 @@ export function SailingHud({
                 className="wax-btn pointer-events-auto flex animate-pulse items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold cursor-pointer"
               >
                 <Anchor className="h-4 w-4" />
-                進港停泊：{nearbyPort.name}
+                {byLand ? '進入港口' : '進港停泊'}：{nearbyPort.name}
               </button>
             )}
 
@@ -218,21 +225,21 @@ export function SailingHud({
               <div className="parchment-panel pointer-events-auto flex flex-wrap items-center gap-3.5 rounded-lg px-3.5 py-2 text-xs">
                 <div className="border-r border-[#6b4c2a]/30 pr-3">
                   <div className="font-bold text-[#2b1d12]">
-                    {flagship.name}
+                    {byLand ? '馬車' : flagship.name}
                   </div>
                   <div className="text-[11px] text-[#6b4c2a]">
-                    艦隊 {state.fleet.ships.length} 艘 · 士氣 {state.fleet.morale}
+                    {!byLand && `艦隊 ${state.fleet.ships.length} 艘 · `}士氣 {state.fleet.morale}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1" title="船體耐久">
+                {!byLand && <div className="flex items-center gap-1" title="船體耐久">
                   <Shield className="h-3.5 w-3.5 text-[#5c4024]" />
                   <span className="font-semibold">
                     {flagship.hp}/{flagship.maxHp}
                   </span>
-                </div>
+                </div>}
 
-                <div className="flex items-center gap-1" title="水手人數">
+                <div className="flex items-center gap-1" title="隊伍人數">
                   <Users className="h-3.5 w-3.5 text-[#5c4024]" />
                   <span className="font-semibold">
                     {supplies.crew}/{flagship.maxCrew}
@@ -262,7 +269,7 @@ export function SailingHud({
                       : 'bg-[#3e6454]/15 text-[#2d4e40]'
                   }`}
                 >
-                  約可航行 {supplies.daysRemaining} 日
+                  約可{byLand ? '行走' : '航行'} {supplies.daysRemaining} 日
                 </div>
               </div>
             )}
