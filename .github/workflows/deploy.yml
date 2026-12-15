@@ -56,7 +56,7 @@ jobs:
           VPS_DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH }}
         run: |
           PORT="${VPS_PORT:-22}"
-          TARGET_PATH="${VPS_DEPLOY_PATH:-/var/www/sails-of-the-unknown}"
+          TARGET_PATH="${VPS_DEPLOY_PATH:-/var/www/beyond-the-horizon}"
 
           ssh -i ~/.ssh/id_deploy -p "$PORT" "$VPS_USER@$VPS_HOST" "mkdir -p '$TARGET_PATH'"
 
